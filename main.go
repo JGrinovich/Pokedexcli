@@ -3,8 +3,10 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"math/rand"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/JGrinovich/pokedexcli/internal/pokeapi"
 )
@@ -12,13 +14,14 @@ import (
 type cliCommand struct {
 	name        string
 	description string
-	callback    func(*Config) error
+	callback    func(*Config, []string) error
 }
 
 type Config struct {
 	Next     *string
 	Previous *string
 	Client   *pokeapi.Client
+	Pokedex  map[string]pokeapi.Pokemon
 }
 
 var commands = map[string]cliCommand{
@@ -36,20 +39,48 @@ var commands = map[string]cliCommand{
 
 	"map": {
 		name:        "map",
-		description: "Shows 20 locations",
+		description: "Shows 20 Locations",
 		callback:    commandMap,
 	},
 
 	"mapb": {
 		name:        "mapb",
-		description: "Shows Previous 20 locations",
+		description: "Shows Previous 20 Locations",
 		callback:    commandMapb,
+	},
+
+	"explore": {
+		name:        "explore",
+		description: "Shows Pokemon of Current Location",
+		callback:    commandExplore,
+	},
+
+	"catch": {
+		name:        "catch",
+		description: "Catches a Pokemon",
+		callback:    commandCatch,
+	},
+
+	"inspect": {
+		name:        "inspect",
+		description: "View Pokemon Stats",
+		callback:    commandInspect,
+	},
+
+	"pokedex": {
+		name:        "pokedex",
+		description: "List of Caught Pokemon",
+		callback:    commandPokedex,
 	},
 }
 
 func main() {
+	rand.Seed(time.Now().UnixNano())
 	client := pokeapi.NewClient()
-	cfg := &Config{}
+	cfg := &Config{
+		Client:  client,
+		Pokedex: make(map[string]pokeapi.Pokemon),
+	}
 
 	scanner := bufio.NewScanner(os.Stdin)
 
@@ -70,7 +101,7 @@ func main() {
 			fmt.Println("Unknown command")
 			continue
 		}
-		err := c.callback(cfg)
+		err := c.callback(cfg, cleaned[1:])
 		if err != nil {
 			fmt.Println(err)
 		}
@@ -85,13 +116,13 @@ func cleanInput(text string) []string {
 	return split
 }
 
-func commandExit(cfg *Config) error {
+func commandExit(cfg *Config, args []string) error {
 	fmt.Println("Closing the Pokedex... Goodbye!")
 	os.Exit(0)
 	return nil
 }
 
-func commandHelp(cfg *Config) error {
+func commandHelp(cfg *Config, args []string) error {
 	fmt.Println(`Welcome to the Pokedex!
 Usage:
 
@@ -100,7 +131,7 @@ exit: Exit the Pokedex`)
 	return nil
 }
 
-func commandMap(cfg *Config) error {
+func commandMap(cfg *Config, args []string) error {
 	var url string
 	if cfg.Next == nil {
 		url = "https://pokeapi.co/api/v2/location-area"
@@ -123,7 +154,7 @@ func commandMap(cfg *Config) error {
 	return nil
 }
 
-func commandMapb(cfg *Config) error {
+func commandMapb(cfg *Config, args []string) error {
 	var url string
 	if cfg.Previous == nil {
 		fmt.Println("you're on the first page")
@@ -143,5 +174,20 @@ func commandMapb(cfg *Config) error {
 	cfg.Next = locationArea.Next
 	cfg.Previous = locationArea.Previous
 
+	return nil
+}
+
+func commandExplore(cfg *Config, location_area []string) error {
+	if len(location_area) == 0 {
+		return fmt.Errorf("please provide a location area")
+	}
+	locationinfo, err := cfg.Client.GetLocationInfo(location_area[0])
+	if err != nil {
+		return err
+	}
+	fmt.Println("Found Pokemon:")
+	for _, pokemon := range locationinfo {
+		fmt.Printf(" - %s\n", pokemon)
+	}
 	return nil
 }
